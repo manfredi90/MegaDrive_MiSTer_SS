@@ -100,6 +100,8 @@ localparam CONF_STR = {
 	"P1,Audio & Video;",
 	"P1O[49:48],Aspect Ratio,Original,Full Screen,[ARC1],[ARC2];",
 	"P1O[3:1],Scandoubler Fx,None,HQ2x,CRT 25%,CRT 50%,CRT 75%;",
+	"P1O[71:68],CRT H Position,0,+1,+2,+3,+4,+5,+6,+7,-8,-7,-6,-5,-4,-3,-2,-1;",
+	"P1O[75:72],CRT V Position,0,+1,+2,+3,+4,+5,+6,+7,-8,-7,-6,-5,-4,-3,-2,-1;",
 	"d5P1O[34],Vertical Crop,Disabled,216p(5x);",
 	"d5P1O[53:50],Crop Offset,0,2,4,8,10,12,-12,-10,-8,-6,-4,-2;",
 	"P1O[55:54],Scale,Normal,V-Integer,Narrower HV-Integer,Wider HV-Integer;",
@@ -934,12 +936,30 @@ wire int15k = interlace & ~forced_scandoubler;
 assign VGA_SL = {~int15k,~int15k}&sl[1:0];
 assign VGA_F1 = f1;
 
+wire sd_on = ~int15k && (scale || forced_scandoubler);
+
+// picture position on a 15 kHz CRT (not with the scandoubler)
+wire hs_p, vs_p;
+crt_pos #(16) crt_pos
+(
+	.clk(CLK_VIDEO),
+	.enable(~sd_on),
+	.hpos(status[71:68]),
+	.vpos(status[75:72]),
+	.hs_in(hs_c),
+	.vs_in(vs_c),
+	.hbl(hblank_c),
+	.vbl(vblank_c),
+	.hs_out(hs_p),
+	.vs_out(vs_p)
+);
+
 wire vs_mix;
 video_mixer #(.LINE_LENGTH(400), .GAMMA(1)) video_mixer
 (
 	.*,
 
-	.scandoubler(~int15k && (scale || forced_scandoubler)),
+	.scandoubler(sd_on),
 	.hq2x(scale==1),
 	.freeze_sync(),
 
@@ -950,8 +970,8 @@ video_mixer #(.LINE_LENGTH(400), .GAMMA(1)) video_mixer
 	.B((lg_target && gun_mode && (~&status[44:43])) ? {8{lg_target[2]}} : b_c),
 
 	// Positive pulses.
-	.HSync(hs_c),
-	.VSync(vs_c),
+	.HSync(hs_p),
+	.VSync(vs_p),
 	.HBlank(hblank_c),
 	.VBlank(vblank_c)
 );
